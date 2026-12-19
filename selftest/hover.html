@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Practice chart</title></head><body>
+<h1>Daily revenue</h1><p>Assignment ID: <code>prac9f8e7d6c</code></p><p>Hover each point to see its exact value. There are 12 dates.</p>
+<svg id="c" width="900" height="320"></svg><div id="tip" style="position:absolute"></div>
+<script>
+const V = __VALUES__, N = "http://www.w3.org/2000/svg", c = document.getElementById("c"), tip = document.getElementById("tip");
+Object.entries(V).forEach(([k, v], i) => {
+  const p = document.createElementNS(N, "circle"); p.setAttribute("cx", 40 + i * 70); p.setAttribute("cy", 290 - v / 400); p.setAttribute("r", 8);
+  p.addEventListener("mouseenter", () => { tip.textContent = k + ": $" + v.toLocaleString("en-US"); });
+  c.append(p); const t = document.createElementNS(N, "text"); t.setAttribute("x", 30 + i * 70); t.setAttribute("y", 315); t.textContent = k; c.append(t);
+});
+</script></body></html>

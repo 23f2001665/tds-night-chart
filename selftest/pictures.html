@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Practice chart</title></head><body>
+<h1>Daily revenue</h1><p>Select a week to see its dates. Click a bar or date to see the exact value.</p>
+<p>Assignment ID: <code>prac0a1b2c3d</code> · Deadline: soon</p>
+<label>Week <select id="w"><option value="0">Week 1</option><option value="1">Week 2</option></select></label>
+<div id="b"></div><div role="status" id="s">Select a point.</div>
+<script>
+const V = __VALUES__;
+const codes = Object.keys(V), w = document.getElementById("w"), s = document.getElementById("s");
+function pic(v) {
+  const c = document.createElement("canvas"); c.width = 96; c.height = 33; const x = c.getContext("2d");
+  x.fillStyle = "#f4f1ea"; x.fillRect(0, 0, 96, 33); x.fillStyle = "#223"; x.font = "18px monospace"; x.fillText(v.toLocaleString("en-US"), 6, 22);
+  return c.toDataURL();
+}
+function draw() {
+  s.textContent = "Select a point."; b.replaceChildren();
+  codes.slice(w.value * 6, w.value * 6 + 6).forEach(c => {
+    const e = document.createElement("button"); e.type = "button"; e.textContent = c;
+    e.onclick = () => { const i = new Image(); i.src = pic(V[c]); s.replaceChildren(c + " · ", i, " USD"); };
+    b.append(e);
+  });
+}
+const b = document.getElementById("b"); w.onchange = draw; draw();
+</script></body></html>

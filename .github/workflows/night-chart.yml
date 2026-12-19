@@ -1,0 +1,92 @@
+name: night-chart-watcher
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # backup start; each run also starts the next one
+  workflow_dispatch:
+    inputs:
+      run_minutes:
+        description: "Minutes to watch (anything except 330 = one-off, no chaining)"
+        default: "330"
+      selftest:
+        description: "Only run the offline tests (nothing is submitted)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write   # lets each run start the next one
+
+concurrency:
+  group: night-chart
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    # Kill switch: set the repository variable WATCHER_ENABLED to "false".
+    if: vars.WATCHER_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      RUN_MINUTES: ${{ github.event.inputs.run_minutes || '330' }}
+      SELFTEST: ${{ github.event.inputs.selftest || 'false' }}
+    steps:
+      - name: Check secrets and closing time
+        env:
+          HAS_SECRETS: ${{ secrets.EXAM_EMAIL != '' && secrets.QUIZ_SIGN != '' && secrets.AIPIPE_TOKEN != '' }}
+        run: |
+          echo "JOB_START=$(date -u +%s)" >> "$GITHUB_ENV"
+          if [ "$(date -u +%s)" -ge "$(date -u -d '2026-12-20T18:30:00Z' +%s)" ]; then
+            echo "GA6 has closed."; echo "READY=false" >> "$GITHUB_ENV"
+          elif [ "$HAS_SECRETS" != "true" ] && [ "$SELFTEST" != "true" ]; then
+            echo "::warning::Secrets missing (need EXAM_EMAIL, QUIZ_SIGN, AIPIPE_TOKEN)."; echo "READY=false" >> "$GITHUB_ENV"
+          else
+            echo "READY=true" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/checkout@v4
+        if: env.READY == 'true'
+
+      - uses: actions/setup-python@v5
+        if: env.READY == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install
+        if: env.READY == 'true'
+        run: |
+          pip install --quiet -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Offline tests
+        if: env.READY == 'true' && env.SELFTEST == 'true'
+        env:
+          AIPIPE_TOKEN: ${{ secrets.AIPIPE_TOKEN }}
+        run: |
+          for c in badlogin pictures hover; do (python selftest/run.py $c > /tmp/$c.log 2>&1; echo $? > /tmp/$c.code) & done; wait
+          for c in badlogin pictures hover; do echo "##### $c"; cat /tmp/$c.log; done
+          [ "$(cat /tmp/*.code | sort -u)" = "0" ]
+
+      - name: Watch for the chart
+        if: env.READY == 'true' && env.SELFTEST != 'true'
+        env:
+          EXAM_EMAIL: ${{ secrets.EXAM_EMAIL }}
+          QUIZ_SIGN: ${{ secrets.QUIZ_SIGN }}
+          AIPIPE_TOKEN: ${{ secrets.AIPIPE_TOKEN }}
+        run: |
+          git config user.name "night-chart-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python watcher.py
+
+      - name: Start the next run
+        if: always() && env.READY == 'true' && env.SELFTEST != 'true' && env.RUN_MINUTES == '330'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f work/stop ]; then echo "Not chaining: $(cat work/stop)"; exit 0; fi
+          elapsed=$(( $(date -u +%s) - JOB_START ))
+          if [ "$elapsed" -lt 300 ]; then sleep $(( 300 - elapsed )); fi
+          gh workflow run night-chart.yml --ref main -f run_minutes=330
+          echo "Started the next run"
